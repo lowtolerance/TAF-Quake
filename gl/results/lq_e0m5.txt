@@ -1,0 +1,13 @@
+{"file":"lq_e0m5.cap","frames":3820,"rawPerFrame":181529,"total":1394917,"loadKB":348,"median":118,"p90":417,"p99":3336,"max":43266,"mean":287.6,"moving":{"median":96.8,"p90":336.8,"p99":2721.6,"mean":186.7},"lines":{"56k":{"moving":{"latePct":99.4,"worstWaitMs":61115},"all":{"latePct":100,"worstWaitMs":118269}},"128k":{"moving":{"latePct":58.4,"worstWaitMs":6598},"all":{"latePct":98.2,"worstWaitMs":20353}},"256k":{"moving":{"latePct":15.2,"worstWaitMs":420},"all":{"latePct":41.2,"worstWaitMs":2249}},"1M":{"moving":{"latePct":0,"worstWaitMs":30},"all":{"latePct":2.4,"worstWaitMs":329}}},"bytesASecond":{"moving":11201,"all":17258},"under100":50.9,"writeMs":15.79,"readMs":5.71}
+  particles                   513.0 KB total    140.9 B/frame after start,   46.7 median
+  textures                    353.2 KB total     56.3 B/frame after start,    0.0 median
+  mesh shapes                 148.7 KB total     21.0 B/frame after start,    0.0 median
+  which                       139.6 KB total     20.3 B/frame after start,   12.6 median
+  mesh texture coords          96.9 KB total     10.7 B/frame after start,    0.0 median
+  mesh shading                 44.7 KB total     11.8 B/frame after start,    0.9 median
+  movement                     37.8 KB total     10.2 B/frame after start,    8.5 median
+  moving texture coords        27.1 KB total      7.5 B/frame after start,    4.5 median
+  moving corners               23.5 KB total      6.4 B/frame after start,    0.8 median
+  calls                         2.9 KB total      0.5 B/frame after start,    0.0 median
+  facing the eye                2.7 KB total      0.7 B/frame after start,    0.0 median
+  texture changes               2.4 KB total      0.6 B/frame after start,    0.1 median

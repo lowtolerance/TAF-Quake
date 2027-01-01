@@ -1,0 +1,11 @@
+{"file":"demo1.cap","frames":3731,"rawPerFrame":326034,"total":589455,"loadKB":457,"median":7,"p90":26,"p99":297,"max":45868,"mean":37.4,"moving":{"median":6.3,"p90":17.8,"p99":42.9,"mean":10.7},"lines":{"56k":{"moving":{"latePct":1.4,"worstWaitMs":293},"all":{"latePct":28.4,"worstWaitMs":8342}},"128k":{"moving":{"latePct":0.1,"worstWaitMs":62},"all":{"latePct":9.3,"worstWaitMs":3019}},"256k":{"moving":{"latePct":0,"worstWaitMs":22},"all":{"latePct":4,"worstWaitMs":1468}},"1M":{"moving":{"latePct":0,"worstWaitMs":0},"all":{"latePct":0.8,"worstWaitMs":350}}},"bytesASecond":{"moving":641,"all":2244},"under100":99.7,"writeMs":10.34,"readMs":5.59}
+  textures                    279.0 KB total     12.6 B/frame after start,    0.0 median
+  mesh shapes                 104.5 KB total      4.8 B/frame after start,    0.0 median
+  which                        76.5 KB total      4.8 B/frame after start,    3.3 median
+  mesh texture coords          75.7 KB total      3.7 B/frame after start,    0.0 median
+  mesh shading                 26.3 KB total      5.1 B/frame after start,    0.0 median
+  moving texture coords         8.5 KB total      2.3 B/frame after start,    0.0 median
+  texture changes               8.1 KB total      1.5 B/frame after start,    0.2 median
+  movement                      4.7 KB total      1.2 B/frame after start,    0.8 median
+  moving corners                2.8 KB total      0.8 B/frame after start,    0.0 median
+  calls                         1.5 KB total      0.1 B/frame after start,    0.0 median
