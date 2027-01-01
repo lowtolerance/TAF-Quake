@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Quake by instruction</title>
+<meta name="claude:search" content="Quake with the free LibreQuake levels, playable in the browser, drawn from tiny packets instead of video. The game runs behind a simulated phone line, the player picks the modem speed from 9600 baud to broadband, and textures sharpen as they arrive. A dark rust-brown game screen with touch controls and byte meters. Also known as RBI Quake, Quake over a modem, render by instruction.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b110a;--wall:#3a2415;--edge:#7d5433;--ink:#f3e3cc;--dim:#c9ab8a;--hot:#d8571c;--slime:#b9c26a}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 18px/1.3 Grenze,Georgia,serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,select{font:inherit;color:inherit;background:var(--wall);border:1px solid var(--edge);border-radius:2px;min-height:44px;padding:0 12px;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--slime);outline-offset:2px}
+main{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<style>
+#tube{position:relative;background:#000;flex:none;display:grid;place-items:center}
+canvas{display:block;width:min(100%,calc((100dvh - 330px)*4/3));aspect-ratio:4/3;image-rendering:pixelated;touch-action:none;outline:none}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;text-align:center;background:radial-gradient(#4a2a14ee,#1b110af5)}
+#start[hidden]{display:none}h1{font-size:38px;line-height:1;font-weight:800;margin:0}#start p{margin:0;color:var(--dim)}
+#picks{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}select{font-size:17px}
+#go{background:var(--hot);border-color:#ffa070;font-weight:800;font-size:22px;min-width:150px;min-height:50px}#go:disabled{background:var(--wall);border-color:var(--edge)}
+</style>
+<div id="tube"><canvas id="screen" width="320" height="200" tabindex="0" aria-label="Game screen"></canvas>
+<div id="start"><h1>Quake by instruction</h1><p id="say">No picture comes down the line, only what to draw.</p>
+<div id="picks"><select id="level" aria-label="Level"></select><select id="skill" aria-label="Difficulty"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Hard</option></select></div>
+<button id="go" disabled>Loading</button>
+<p id="about">Free <a href="https://github.com/lavenderdotpet/LibreQuake">LibreQuake</a> levels. <a href="source.txt">Source</a>, <a href="licenses.txt">licenses</a></p></div></div>
+<style>
+#line{background:var(--wall);border-block:1px solid var(--edge);padding:8px 12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px}
+#speeds{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#speeds button{background:var(--bg);padding:0;white-space:nowrap;font-size:16px}#speeds button[aria-pressed=true]{background:var(--slime);color:#1b110a;border-color:#e6eda0;font-weight:700}
+#line b{display:block;font-size:27px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}#line span{color:var(--dim);font-size:15px}
+@media(min-width:900px){#line{grid-template-columns:2fr 1fr 1fr 1fr}#speeds{grid-column:auto}}
+</style>
+<section id="line" aria-label="The line"><div id="speeds"></div>
+<div><b id="now">0</b><span>bytes a second</span></div><div><b id="live">0</b><span>without artwork</span></div><div><b id="sum">0</b><span>KB so far</span></div></section>
+<style>
+#pads{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px 14px;align-items:center;min-height:0}
+#row{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-self:start}#row button{padding:0}
+#stick{width:min(38vw,150px);aspect-ratio:1;border-radius:50%;background:var(--wall);border:1px solid var(--edge);position:relative;touch-action:none}#stick i{position:absolute;inset:31%;border-radius:50%;background:var(--edge)}
+#act{justify-self:end;display:grid;gap:8px;width:min(38vw,150px)}#act button{touch-action:none}#fire{min-height:84px!important;background:var(--hot);border-color:#ffa070;font-weight:800;font-size:23px}
+#keys{color:var(--dim);padding:8px 16px;margin:0;font-size:16px;display:none}#about{font-size:16px}#about a{color:var(--slime)}
+@media(hover:hover) and (pointer:fine){#pads{display:none}#keys{display:block}canvas{width:min(100%,calc((100dvh - 240px)*4/3))}}
+@media(orientation:landscape) and (pointer:coarse){main{position:relative}#tube{min-height:calc(100dvh - 58px)}canvas{width:min(calc(100vw - 320px),calc((100dvh - 62px)*4/3))}#line{grid-template-columns:3fr 1fr 1fr 1fr;padding:3px 10px}#line b{font-size:18px}#line span{font-size:13px}#pads{position:absolute;inset:0 0 58px;pointer-events:none;align-items:end}#pads>*{pointer-events:auto}#speeds{grid-column:auto}#pads #row{position:absolute;top:8px;left:12px;width:138px;grid-template-columns:repeat(2,minmax(0,1fr))}#row button{font-size:15px}#stick,#act{width:min(130px,42vh)}#fire{min-height:64px!important}}
+</style>
+<div id="pads"><div id="row"><button id="levels">Levels</button><button data-tap="13">Weapon</button><button data-hold="9">Scores</button><button id="mute" aria-pressed="false">Mute</button></div>
+<div id="stick" aria-label="Move"><i></i></div><div id="act"><button id="fire">Fire</button><button id="jump">Jump</button></div></div>
+<p id="keys">WASD moves. Click the picture to look with the mouse and fire. Arrows turn, Ctrl fires, Space jumps, 1 to 8 or Enter change weapon. Esc opens the menu.</p>
+</main><script type="module">
+import { Client, W, H } from './rbi/client.js';
+import { createUnlock } from './unlock.js';
+const $ = i => document.getElementById(i), TOTAL = /*total*/1, LEVELS = { start: 'Entrance', /*levels*/ };
+const SPEEDS = [['9600', 1200], ['14.4k', 1800], ['33.6k', 4200], ['56k', 6000], ['No limit', Infinity]];
+$('level').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+const server = new Worker('./server.js', { type: 'module' }), say = m => server.postMessage(m), picture = new ImageData(W, H), pen = $('screen').getContext('2d');
+let module, client = null, run = 0, fps = 60, speed = 6000, sizes = [], sum = 0, art = 0, arts = [], left = 0;
+
+// ---- the line ----
+function pick(v) { speed = v; say({ rate: v }); for (const b of $('speeds').children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); }
+for (const [name, v] of SPEEDS) { const b = document.createElement('button'); b.textContent = name; b.dataset.v = v; b.onclick = () => pick(v); $('speeds').append(b); }
+pick(speed);
+const show = n => Math.round(n).toLocaleString();
+setInterval(() => {
+  const old = performance.now() - 2000; while (sizes[0]?.[0] < old) sizes.shift();
+  const all = sizes.reduce((a, s) => a + s[1], 0) / 2, pics = sizes.reduce((a, s) => a + s[2], 0) / 2;
+  $('now').textContent = show(all); $('live').textContent = show(Math.max(0, all - pics)); $('sum').textContent = show(sum / 1000);
+}, 500);
+
+// ---- sound ----
+const unlock = createUnlock(true); let context, node, muted = false;
+async function hear() {
+  unlock.ask(); if (context) return;
+  try { context = new AudioContext({ latencyHint: 'interactive' }); await unlock.open(context); await context.audioWorklet.addModule('./worklet.js'); node = new AudioWorkletNode(context, 'quake', { numberOfInputs: 0, outputChannelCount: [2] }); node.connect(context.destination); } catch { /* The game goes on in silence. */ }
+}
+$('mute').onclick = () => { muted = !muted; $('mute').setAttribute('aria-pressed', muted); $('mute').textContent = muted ? 'Unmute' : 'Mute'; };
+
+// ---- the game ----
+function stop(text) { $('say').textContent = text; $('start').hidden = false; $('go').textContent = 'Play'; $('go').disabled = false; say({ stop: true }); client = null; document.exitPointerLock?.(); }
+function play() { hear(); client = new Client({ module, fps }); run++; sizes = []; sum = art = left = 0; $('start').hidden = true; $('screen').focus(); say({ play: { level: $('level').value, skill: +$('skill').value } }); }
+server.onerror = () => stop('This browser could not start the game.');
+server.onmessage = ({ data: m }) => {
+  if (m.loaded) $('go').textContent = `Loading ${Math.min(99, Math.round(m.loaded / TOTAL * 100))}%`;
+  else if (m.ready) fetch('./client.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b)).then(c => { module = c; $('go').textContent = 'Play'; $('go').disabled = false; }).catch(() => { $('say').textContent = 'Could not load the renderer. Reload to try again.'; });
+  else if (m.failed) stop('Could not load the game. Reload to try again.');
+  else if (m.run !== run || !client) return;
+  else if (m.over) stop('The game stopped. Pick a level to go on.');
+  else {
+    let out; try { out = client.frame(m.packet); } catch (e) { console.error(e); return stop('The picture broke. Pick a level to start again.'); }
+    const now = performance.now(); sizes.push([now, m.packet.length, m.art - art]); art = m.art; sum += m.packet.length;
+    const px = new Uint32Array(picture.data.buffer), p = out.palette, c = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) c[i] = 0xff000000 | p[i * 3 + 2] << 16 | p[i * 3 + 1] << 8 | p[i * 3];
+    for (let i = 0; i < px.length; i++) px[i] = c[out.picture[i]];
+    pen.putImageData(picture, 0, 0);
+    left += 11025 / fps; const n = Math.floor(left); left -= n; const s = client.mix(n); if (node && !muted) node.port.postMessage(s, [s.buffer]);
+  }
+};
+$('go').onclick = play; $('levels').onclick = () => stop('Pick a level.');
+
+// ---- hands ----
+const key = (k, down) => client && say({ key: k, down });
+const KEYS = { ArrowUp: 128, ArrowDown: 129, ArrowLeft: 130, ArrowRight: 131, Control: 133, Shift: 134, Tab: 9, Enter: 13, Escape: 27, ' ': 32, PageDown: 149, PageUp: 150 }, code = e => KEYS[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase().charCodeAt(0) : 0);
+for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if (!client || e.metaKey || e.target.tagName === 'SELECT') return; const k = code(e); if (k > 0 && k < 256) { if (!e.repeat) key(k, t === 'keydown'); e.preventDefault(); } });
+addEventListener('blur', () => { for (const k of [...Object.values(KEYS), 97, 100, 115, 119, 200]) key(k, false); say({ walk: [0, 0] }); });
+addEventListener('pointerup', () => unlock.ask());
+const hold = (el, k) => { el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); key(k, true); }); for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => key(k, false)); };
+hold($('fire'), 200); hold($('jump'), 32); for (const b of document.querySelectorAll('[data-hold]')) hold(b, +b.dataset.hold);
+for (const b of document.querySelectorAll('[data-tap]')) b.onclick = () => { key(+b.dataset.tap, true); setTimeout(() => key(+b.dataset.tap, false), 60); };
+const stick = $('stick'), knob = stick.firstElementChild;
+const push = e => { const r = stick.getBoundingClientRect(), x = Math.max(-1, Math.min(1, (e.clientX - r.x - r.width / 2) / (r.width / 2.6))), y = Math.max(-1, Math.min(1, (e.clientY - r.y - r.height / 2) / (r.height / 2.6))), cut = v => Math.abs(v) < .15 ? 0 : v; knob.style.transform = `translate(${x * 70}%,${y * 70}%)`; say({ walk: [-cut(y), cut(x)] }); };
+stick.addEventListener('pointerdown', e => { e.preventDefault(); stick.setPointerCapture(e.pointerId); push(e); });
+stick.addEventListener('pointermove', e => { if (stick.hasPointerCapture(e.pointerId)) push(e); });
+for (const t of ['pointerup', 'pointercancel']) stick.addEventListener(t, () => { knob.style.transform = ''; say({ walk: [0, 0] }); });
+// Drag the picture, or the space between the controls, to look around.
+let at = null;
+const look = (el, only) => {
+  el.addEventListener('pointerdown', e => { if (!client || (only && e.target !== el)) return; if (e.pointerType === 'mouse') { if (document.pointerLockElement !== $('screen')) $('screen').requestPointerLock?.()?.catch?.(() => {}); else key(200, true); return; } e.preventDefault(); el.setPointerCapture(e.pointerId); at = [e.clientX, e.clientY]; });
+  el.addEventListener('pointermove', e => { if (document.pointerLockElement) { say({ look: [Math.round(e.movementX * 2), Math.round(e.movementY * 2)] }); return; } if (!at || !el.hasPointerCapture(e.pointerId)) return; const d = [Math.round((e.clientX - at[0]) * 9), Math.round((e.clientY - at[1]) * 7)]; at = [e.clientX, e.clientY]; say({ look: d }); });
+  for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, e => { at = null; if (e.pointerType === 'mouse') key(200, false); });
+};
+look($('screen')); look($('pads'), true);
+if (new URLSearchParams(location.search).has('test')) globalThis.test = { get client() { return client; }, get sum() { return sum; }, play };
+</script></body></html>
