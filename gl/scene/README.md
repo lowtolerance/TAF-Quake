@@ -1,4 +1,39 @@
-# GLQuake through SCENE2
+# GLQuake through the shared scene formats
+
+**Two versions.** SCENE3 with swarms is the newer and better one. SCENE2 is below it. In both, the client knows nothing about Quake.
+
+## SCENE3 with swarms
+
+`reader3.mjs` sends the same captures as [SCENE3](https://github.com/lowtolerance/TAF-Retro/blob/experimental/scene3-swarms/experiments/gamecube-scene/SCENE3.md), the format made for GameCube, with one addition: **swarms, whose dots move by themselves**. Nothing in that addition is about Quake. Packets for GameCube games did not change by a byte.
+
+| | lq_e0m1, SCENE2 | SCENE3 | start, SCENE2 | SCENE3 |
+| --- | ---: | ---: | ---: | ---: |
+| Bytes a frame, median | 521 | **172** | 298 | **118** |
+| Bytes a frame, average | 1,932 | **427** | 1,893 | **361** |
+| Whole minute, KB | 7,535 | **2,021** | 7,251 | **1,660** |
+| What sparks add to it, KB | 6,026 | **461** | 6,036 | **462** |
+| Frames over 50 ms late at 1 Mbit | 91.5% | **5.1%** | 89.8% | **4.4%** |
+| The same at 256 kbit | 99.4% | 72.3% | 99.7% | 58.8% |
+| Average color error against OpenGL | 1.97% | **1.65%** | 0.79% | **0.47%** |
+| Reading and packing, ms a frame | 12.7 | 11.3 | 12.4 | 10.9 |
+| Drawing, ms a frame, two cores | 12 | 21 | 8 | 15 |
+
+Same runs and the same way of counting as below. Relay's renderer accepted all 7,602 pictures, and after every one `check3.mjs` found every dot in the same place on both sides.
+
+**The laws are found by watching.** The reader compares each dot's steps and looks for growth and pull that explain them. In these runs it found five ways of moving. Among them are the explosion's, whose sparks gain a fifteenth of their speed each frame while falling, and its slower half, which loses a sixtieth. It learns in the same way which color follows which, and after how long. A program that knows its own particles could send the laws itself and skip all this.
+
+**What it costs to watch:** a dot first shows two frames late, and about half need one correction. The first explosion costs more than later ones.
+
+Still missing: water and flooded walls stand still, and flickering light still goes as small pictures. **Drawing lq_e0m1 took 21 ms on two cores, so it does not reach 60 a second here.** It has not been played live, run in a complete Relay, or tried on a real Windows computer.
+
+    export SCENE3_ROOT=/path/to/TAF-Retro/experiments/gamecube-scene
+    node scene/check3.mjs run1.cap packets.bin
+    g++ -std=c++20 -O2 -pthread -I/path/to/Relay/src scene/draw3.cpp -lz -o build/draw3
+    build/draw3 packets.bin 60 shots [folder for pictures]
+
+Both need the `experimental/scene3-swarms` branch. `reader3.mjs` is MIT.
+
+# SCENE2
 
 An experiment, January 2027. Can Relay draw Quake with no Quake code in it? id's unmodified GLQuake runs on the server. `reader.mjs` turns its OpenGL calls into scenes, the encoder shared by the N64 and Dreamcast turns those into [SCENE2](https://github.com/lowtolerance/TAF-Retro/blob/experimental/rbi-dreamcast/experiments/dreamcast-scene/SCENE2.md) packets, and Relay's own renderer draws them. **Neither the format nor Relay was changed.** The reader knows OpenGL 1.x and nothing about Quake.
 

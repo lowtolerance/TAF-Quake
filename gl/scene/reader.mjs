@@ -45,7 +45,7 @@ export class Reader {
       case OP.DEPTHRANGE: this.range = [f[0], f[1]]; break; case OP.CULL: this.cull = w[0]; break; case OP.SHADE: this.smoothShade = w[0] === 0x1d01; break; case OP.COLOR: this.color = [...f].map(clamp); break;
       case OP.TEXENV: if (w[1] === 0x2200) this.env = f[2]; break; case OP.VIEWPORT: this.viewport = [...new Int32Array(w)]; break; case OP.CLEARCOLOR: this.back = [...f].map(clamp); break;
       case OP.CLEAR: if (w[0] & 0x4000) { this.items.length = 0; this.cleared = [...this.back]; } break;
-      case OP.TEXPARAM: { const t = this.texture(); if (w[1] === 0x2802) t.x = WRAP[f[2]] ?? 'repeat'; else if (w[1] === 0x2803) t.y = WRAP[f[2]] ?? 'repeat'; else if (w[1] === 0x2800) t.smooth = f[2] !== 0x2600; break; }
+      case OP.TEXPARAM: { const t = this.texture(); if (w[1] === 0x2802) t.x = WRAP[f[2]] ?? 'repeat'; else if (w[1] === 0x2803) t.y = WRAP[f[2]] ?? 'repeat'; else if (w[1] === 0x2800) t.smooth = f[2] !== 0x2600; else if (w[1] === 0x2801) t.small = f[2]; break; }
       case OP.TEXIMAGE: case OP.TEXSUB: this.upload(op, w); break;
       case OP.MATRIXMODE: this.mode = w[0]; break; case OP.IDENTITY: set(UNIT); break; case OP.PUSH: this.stacks[this.mode].push(top()); break; case OP.POP: if (this.stacks[this.mode].length > 1) this.stacks[this.mode].pop(); this.both = null; break;
       case OP.LOADMATRIX: set([...f]); break; case OP.MULTMATRIX: by([...f]); break; case OP.TRANSLATE: by([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, f[0], f[1], f[2], 1]); break; case OP.SCALE: by([f[0], 0, 0, 0, 0, f[1], 0, 0, 0, 0, f[2], 0, 0, 0, 0, 1]); break;
@@ -86,10 +86,10 @@ export class Reader {
   // The matrix, the lens and the window. A narrower depth range is the same as being nearer to the eye.
   lens() {
     const mv = this.stacks[0x1700].at(-1), P = this.stacks[0x1701].at(-1), [x, y, w, h] = this.viewport, span = this.range[1] - this.range[0]; if (this.both?.span === span && this.both.x === x && this.both.y === y && this.both.w === w && this.both.h === h) return this.both;
-    const deep = P[11] !== 0; if (deep && this.first === null) this.first = span; const part = deep ? Math.min(1, Math.abs(span / this.first)) : 1, k = part < 0.9 ? part * part / 2 : 1, near = deep ? P[14] / (P[10] - 1) * k : 0.001;
+    const deep = P[11] !== 0; if (deep && this.first === null) this.first = span; const part = deep ? Math.min(1, Math.abs(span / this.first)) : 1, k = part < 0.9 && !this.ranged ? part * part / 2 : 1, near = deep ? P[14] / (P[10] - 1) * k : 0.001;
     if (deep) this.near = Math.min(this.near, near * 2);
     const m = k === 1 ? mv : mul(mv, [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1]);
-    return this.both = { span, x, y, w, h, m, P, key: m.join() + k, deep, view: [w / 2, h / 2, x + w / 2, this.height - y - h / 2, near, 0], box: [x, this.height - y - h, x + w, this.height - y] };
+    return this.both = { part, span, x, y, w, h, m, P, key: m.join() + k + (this.ranged ? '/' + part : ''), deep, view: [w / 2, h / 2, x + w / 2, this.height - y - h / 2, near, 0], box: [x, this.height - y - h, x + w, this.height - y] };
   }
   push(item) { this.items.push(item); return item; }
 
@@ -255,10 +255,14 @@ export class Reader {
       // The polygons themselves only hide what is behind them.
       if (q.s.write) keep.push({ ...q, s: { ...q.s, ...hidden, cut: null, level: 0, smooth: false }, t: null, art: null, rank: 1 });
     }
-    if (!this.sparks) this.swarms = []; const swarms = this.swarms.flatMap(w => this.swarming(w)); if (!this.swarms.length && this.dots.length) { for (const o of this.dots) { o.pool.color[o.slot] = 0; o.pool.free.push(o.slot); } this.dots = []; }
+    if (!this.sparks) this.swarms = []; const swarms = this.swarms.flatMap(w => this.swarming(w)); if (!this.swarms.length && this.dots.length) { for (const o of this.dots) this.gone(o); this.dots = []; }
     const all = [...skies, ...this.walls(keep), ...rest, ...swarms].sort((a, b) => a.rank - b.rank || (a.still ? 0 : 1) - (b.still ? 0 : 1) || a.seq - b.seq), draws = [];
     const plain = { stages: [['zero', 'zero', 'zero', 'flat', 'zero', 'zero', 'zero', 'flat']], tex: [], fog: null, cut: null, level: 0, src: 1, dst: 0, cmp: 7, write: false, smooth: false, flat: false, cull: 0, sort: false, second: false }, common = { env: 0xffffffff, primf: 0, fog: 0, blend: 0 };
     if (this.cleared) draws.push({ ...common, rect: [0, 0, this.width, this.height], uv: null, s: plain, place: [], art: [], prim: words(this.cleared), scissor: [0, 0, this.width, this.height] });
+    return this.scene(all, draws, common);
+  }
+  gone(o) { o.pool.color[o.slot] = 0; o.pool.free.push(o.slot); }
+  scene(all, draws, common) {
     for (const q of all) {
       const d = { ...common, s: q.s, prim: q.s.stages.flat().includes('flat') ? q.prim : 0xffffffff, scissor: q.scissor, place: q.art ? [[1, 1, ...(q.shift ?? [0, 0])]] : [], art: q.art ? [q.art] : [] };
       if (q.rect) draws.push({ ...d, rect: q.rect, uv: q.uv }); else draws.push({ ...d, mesh: q.mesh, mats: q.mats, P: q.P, view: q.view, scale: q.art ? q.scale : [1, 1], fogz: null, hide: q.hide ?? [] });

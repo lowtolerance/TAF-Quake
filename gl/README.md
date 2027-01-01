@@ -72,9 +72,9 @@ Needs Linux on x86-64, `gcc-multilib`, EGL and OpenGL headers, GLU headers, Node
     build/replay run1.cap run1.out -every 20 -dump shots
     node --test test/codec.test.mjs       # needs none of the above
 
-## As SCENE2
+## As a shared scene
 
-[`scene/`](scene/README.md) sends the same captures as SCENE2 packets, which Relay can already draw.
+[`scene/`](scene/README.md) sends the same captures as SCENE2 or SCENE3 packets, which Relay draws with no Quake code.
 
 ## License
 
