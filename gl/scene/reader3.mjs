@@ -3,12 +3,17 @@
 // OpenGL 1.x calls to scenes for SCENE3. Grouping works as in reader.mjs. What differs: smaller copies of pictures, real depth
 // ranges, and swarms that move by themselves, whose laws are worked out by watching. It knows nothing about any program.
 import { Reader } from './reader.mjs';
-const FINE = 1024, EXP = -10, CAP = 4096, WAIT = 2, WHOLE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], SAME = 0xe4, Z = 15;
+const FINE = 1024, EXP = -10, CAP = 4096, WAIT = 2, CROWD = 48, WHOLE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], SAME = 0xe4, Z = 15;
 const mid = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
+const span = a => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const p of a) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], p[c]); hi[c] = Math.max(hi[c], p[c]); } return { mid: lo.map((v, c) => (v + hi[c]) / 2), wide: lo.map((v, c) => (hi[c] - v) / 2) }; };
+const alike = (a, b, part) => a.every((v, c) => Math.abs(v - b[c]) <= part * Math.max(Math.abs(v), Math.abs(b[c])) + 0.02);
+// Spread evenly over its box? And does one list follow another?
+const even = (a, box, c) => { const s = a.slice().sort((x, y) => x - y), h = box.wide[c]; return h < 0.02 || [0.25, 0.5, 0.75].every(q => Math.abs(s[Math.floor(s.length * q)] - box.mid[c] - (q * 2 - 1) * h) < 0.2 * h); };
+const tied = (a, b) => { const n = a.length, x = a.reduce((s, v) => s + v, 0) / n, y = b.reduce((s, v) => s + v, 0) / n; let xy = 0, xx = 1e-9, yy = 1e-9; for (let i = 0; i < n; i++) { xy += (a[i] - x) * (b[i] - y); xx += (a[i] - x) ** 2; yy += (b[i] - y) ** 2; } return xy / Math.sqrt(xx * yy); };
 // A depth of 0 to 1 from near to far, where OpenGL counts from -1 to 1.
 const lens = P => P.map((v, i) => (i % 4 === 2 ? (v - P[i + 1]) / 2 : v));
 export class Reader3 extends Reader {
-  constructor({ swarm, ...rest } = {}) { super(rest); Object.assign(this, { S: swarm, ranged: true, laws3: [{ g: [0, 0, 0], p: [0, 0, 0], uses: 0 }], turns: new Map(), chains: new Map(), glass: [], shapes3: new Map(), eyes3: new Map(), styles3: new Map(), hosts: [] }); }
+  constructor({ swarm, bursts = true, ...rest } = {}) { super(rest); Object.assign(this, { S: swarm, bursts, ranged: true, laws3: [{ g: [0, 0, 0], p: [0, 0, 0], uses: 0 }], turns: new Map(), chains: new Map(), glass: [], kinds: new Map(), crowds: [], seeds: 1, shapes3: new Map(), eyes3: new Map(), styles3: new Map(), hosts: [] }); }
   frame(list) { this.news = new Map(this.hosts.map(h => [h, { mesh: h.mesh, births: [], fixes: [] }])); for (const h of this.hosts) h.swarm.step(); return super.frame(list); }
 
   // ---- Watching how dots move.
@@ -47,11 +52,12 @@ export class Reader3 extends Reader {
     const close = (d, o) => { const s = o.steps.at(-1), g = s ? 0.6 + Math.hypot(...s) * 0.5 : 14; for (let c = 0; c < 3; c++) if (!(Math.abs(d.at[c] - o.at[c] - (s ? s[c] : 0)) < g)) return false; return true; };
     for (let j = now.length - 1; j >= 0 && i >= 0; j--) { let k = i; while (k >= 0 && k > i - 2100 && !close(now[j], was[k])) k--; if (k >= 0 && k > i - 2100) { pair[j] = was[k]; i = k - 1; } }
     this.quiet(); const live = new Set(pair.filter(Boolean)); for (const o of was) if (!live.has(o)) this.gone(o);
-    const loose = []; this.dots = now.map((d, j) => { const o = pair[j]; if (!o) return { ...d, steps: [], n: 0, since: 0, whole: true, way: -1, host: null }; const s = d.at.map((v, c) => v - o.at[c]); o.steps = o.steps.length < 2 ? [...o.steps, s] : [o.steps[1], s]; o.at = d.at; o.deep = d.deep; o.n++; if (o.color !== d.color) { if (o.whole && o.way >= 0) this.turned(o.way, o.color, d.color, o.since + 1); o.color = d.color; o.since = 0; o.whole = true; } else o.since++; if (o.n === WAIT) { o.way = this.fitting(o); if (o.way < 0) loose.push(o); } return o; });
+    const loose = []; this.dots = now.map((d, j) => { const o = pair[j]; if (!o) return { ...d, steps: [], n: 0, since: 0, whole: true, way: -1, host: null, past: [], crowd: null }; const s = d.at.map((v, c) => v - o.at[c]); o.steps = o.steps.length < 2 ? [...o.steps, s] : [o.steps[1], s]; if (o.crowd && !o.n) { o.born = o.at; o.first = s; } o.at = d.at; o.deep = d.deep; o.n++; if (o.color !== d.color) { if (o.whole && o.way >= 0) this.turned(o.way, o.color, d.color, o.since + 1); if (o.crowd) o.past.push([o.color, o.since + 1]); o.color = d.color; o.since = 0; o.whole = true; } else o.since++; if (o.n === WAIT) { o.way = this.fitting(o); if (o.way < 0) loose.push(o); } return o; });
     if (loose.length) { this.learn(loose); for (const d of loose) d.way = Math.max(0, this.fitting(d)); }
-    const born = new Map(), sides = this.sides.flatMap(q => q.flat()).map(v => Math.round(v * 65536) / 65536), key = w.tex.join() + '/' + sides;
+    if (this.bursts) this.crowd(w, pair);
+    const born = new Map(), [key, home] = this.home(w);
     for (const d of this.dots) {
-      if (d.n < WAIT) continue; const h = d.host; if (h && !this.holds(d) && (d.over = (d.over ?? 0) + 1) < 4) continue; // its law may end it a moment before the program does
+      if (d.n < WAIT || d.sent) continue; const h = d.host; if (h && !this.holds(d) && (d.over = (d.over ?? 0) + 1) < 4) continue; // its law may end it a moment before the program does
       if (h && this.holds(d)) {
         const s = h.swarm, slack = Math.max(0.25, d.deep / px * 1.25), k = d.slot * 3; let what = 0; const f = { slot: d.slot, move: [], turn: [] };
         for (let c = 0; c < 3; c++) if (Math.abs(s.at[k + c] / 256 / FINE - d.at[c]) > slack) what |= 3;
@@ -59,7 +65,7 @@ export class Reader3 extends Reader {
         if (!what) continue; if (what & 3) { const m = this.fitting(d); if (m >= 0 && m !== d.way) { d.way = m; what |= 4; } const v = this.ahead(d, d.way); for (let c = 0; c < 3; c++) { f.move[c] = Math.round(d.at[c] * FINE) - s.place(d.slot, c); f.turn[c] = Math.round((v[c] - s.speed[k + c]) / 2048) * 2048; } }
         if (what & 4) { const q = this.way(d.way, d.color); f.law = q.law; f.age = Math.min(q.law.life - 1, q.age + d.since); d.odd = 0; } f.what = what; this.news.get(h).fixes.push(f); this.S.mend(s, f); continue;
       }
-      let t = this.hosts.find(q => q.key === key && q.swarm.count + (born.get(q)?.size ?? 0) < CAP); if (!t) { const uv = [0, 1, 2, 3, 4, 5].map(k => Math.round(w.tex[k] * (k & 1 ? w.t?.h ?? 1 : w.t?.w ?? 1) * 16)), swarm = new this.S.Swarm(CAP, EXP, -4, uv, sides); this.hosts.push(t = { key, swarm, free: 0, owner: [], mesh: { id: 'q' + this.made++, swarm, rev: 0, tris: { length: CAP * 3 } } }); this.news.set(t, { mesh: t.mesh, births: [], fixes: [] }); }
+      const t = home(born);
       let taken = born.get(t); if (!taken) { born.set(t, taken = new Map()); t.free = 0; } while (t.swarm.live[t.free]) t.free++; d.slot = t.free++; d.host = t; t.owner[d.slot] = d; d.odd = d.over = 0; const q = this.way(d.way, d.color); taken.set(d, q);
     }
     for (const [h, set] of born) {
@@ -73,7 +79,35 @@ export class Reader3 extends Reader {
   }
   quiet() { this.hosts = this.hosts.filter(h => h.swarm.count || (h.idle = (h.idle ?? 0) + 1) < 600 || this.hosts.length < 3); }
   holds(d) { return !!d.host && d.host.owner[d.slot] === d && !!d.host.swarm.live[d.slot]; }
-  gone(o) { if (o.whole && o.way >= 0) this.turned(o.way, o.color, -1, o.since + 1); if (this.holds(o) && this.news.has(o.host)) { const f = { slot: o.slot, what: 8 }; this.news.get(o.host).fixes.push(f); this.S.mend(o.host.swarm, f); } }
+  // A swarm for dots like these, with room.
+  home(w) {
+    const sides = this.sides.flatMap(q => q.flat()).map(v => Math.round(v * 65536) / 65536), key = w.tex.join() + '/' + sides; return [key, (born, n = 1) => {
+      let t = this.hosts.find(q => q.key === key && q.swarm.count + (born?.get(q)?.size ?? 0) + n <= CAP); if (t) return t;
+      const uv = [0, 1, 2, 3, 4, 5].map(k => Math.round(w.tex[k] * (k & 1 ? w.t?.h ?? 1 : w.t?.w ?? 1) * 16)), swarm = new this.S.Swarm(CAP, EXP, -4, uv, sides); this.hosts.push(t = { key, swarm, free: 0, owner: [], mesh: { id: 'q' + this.made++, swarm, rev: 0, tris: { length: CAP * 3 } } }); this.news.set(t, { mesh: t.mesh, births: [], fixes: [], fresh: true }); return t;
+    }];
+  }
+  // ---- Bursts: many dots born together. The first of a kind is watched to its end. Later ones are sent as one thing, at once, and nobody follows their dots.
+  crowd(w, pair) {
+    const runs = []; let run = null; this.dots.forEach((d, j) => { if (pair[j]) { run = null; return; } if (run && [0, 1, 2].every(c => Math.abs(d.at[c] - run[0].at[c]) < 40)) run.push(d); else runs.push(run = [d]); });
+    for (const D of runs) {
+      if (D.length < CROWD) continue; const look = [...new Set(D.map(d => d.color))].sort((a, b) => a - b).slice(0, 20).join(), box = span(D.map(d => d.at)), known = this.kinds.get(look)?.find(k => alike(k.box.wide, box.wide, 0.15)), crowd = { look, box, n: D.length, start: D.map(d => d.at), left: D.length, all: [], host: null, slots: [], known }; for (const d of D) d.crowd = crowd; this.crowds.push(crowd);
+      if (!known || known.odd) continue; const h = this.home(w)[1](null, D.length), s = h.swarm, num = (v, k) => Math.round(v * k), b = { burst: true, seed: (this.seeds = (Math.imul(this.seeds, 69069) + 1) >>> 0), count: D.length, laws: known.laws, at: box.mid.map(v => num(v, FINE)), wide: known.box.wide.map(v => num(v, FINE)), v: known.pace.mid.map(v => num(v, FINE * 256)), fast: known.pace.wide.map(v => num(v, FINE * 256)) };
+      const was = s.live.slice(); this.S.bear(s, b); this.news.get(h).births.push(b); crowd.host = h; for (let i = 0; i < s.top; i++) if (s.live[i] && !was[i]) { crowd.slots.push(i); h.owner[i] = crowd; } for (const d of D) d.sent = true; this.note('bursts sent whole');
+    }
+  }
+  // One of a crowd is gone. After the last, either the kind is learned or what is left over there is ended.
+  leave(o) {
+    const c = o.crowd; o.past.push([o.color, o.since + 1]); c.all.push(o); if (--c.left) return; this.crowds.splice(this.crowds.indexOf(c), 1);
+    if (c.host && this.news.has(c.host)) for (const i of c.slots) if (c.host.owner[i] === c && c.host.swarm.live[i]) { const f = { slot: i, what: 8 }; this.news.get(c.host).fixes.push(f); this.S.mend(c.host.swarm, f); }
+    const D = c.all.filter(d => d.first && d.way >= 0); if (D.length < c.n * 0.9) return; const pace = span(D.map(d => d.first)), place = span(D.map(d => d.born));
+    if (c.known) { if (!alike(c.known.pace.wide, pace.wide, 0.2) || [0, 1, 2].some(k => Math.abs(c.known.pace.mid[k] - pace.mid[k]) > 0.15 * (pace.wide[k] + 0.2))) c.known.odd = true; return; }
+    for (let k = 0; k < 3; k++) { if (!even(D.map(d => d.born[k]), place, k) || !even(D.map(d => d.first[k]), pace, k)) return; if (Math.abs(tied(D.map(d => d.born[k]), D.map(d => d.first[k]))) > 0.15) return; }
+    // Each way of moving and changing color that was seen, about as often as it was seen.
+    const ways = new Map(); for (const d of D) { const k = d.way + '/' + d.past.join(';'); let q = ways.get(k); if (!q) ways.set(k, q = { d, n: 0 }); q.n++; } const top = [...ways.values()].sort((a, b) => b.n - a.n).slice(0, 48), sum = top.reduce((a, q) => a + q.n, 0), laws = []; if (sum < D.length * 0.8 || top.some(q => q.d.past.length > 60)) return;
+    for (const q of top) { const l = this.laws3[q.d.way], it = this.S.law(l.g.map(v => Math.round(v * 65536)), l.p.map(v => Math.round(v * FINE * 256)), q.d.past); for (let n = Math.max(1, Math.floor(q.n / sum * 48)); n-- && laws.length < 64;) laws.push(it); }
+    if (!this.kinds.has(c.look)) this.kinds.set(c.look, []); this.kinds.get(c.look).push({ box: c.box, pace, laws, odd: false }); this.note('kinds of burst learned');
+  }
+  gone(o) { if (o.crowd) this.leave(o); if (o.whole && o.way >= 0) this.turned(o.way, o.color, -1, o.since + 1); if (this.holds(o) && this.news.has(o.host)) { const f = { slot: o.slot, what: 8 }; this.news.get(o.host).fixes.push(f); this.S.mend(o.host.swarm, f); } }
 
   // ---- In SCENE3's terms.
   eye(L, P, view) { if (!P) return super.eye(L); const k = P.join() + '/' + view.join(); let e = this.eyes3.get(k); if (!e) { if (this.eyes3.size > 4000) this.eyes3.clear(); this.eyes3.set(k, e = { P, view, k }); } return e; }
