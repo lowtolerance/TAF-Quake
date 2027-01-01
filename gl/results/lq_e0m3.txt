@@ -1,13 +1,13 @@
-{"file":"lq_e0m3.cap","frames":3817,"rawPerFrame":104839,"total":1412441,"loadKB":337,"median":139,"p90":359,"p99":3308,"max":48819,"mean":295.7,"moving":{"median":131.9,"p90":327.7,"p99":2775.1,"mean":213.1},"lines":{"56k":{"moving":{"latePct":99.9,"worstWaitMs":68575},"all":{"latePct":100,"worstWaitMs":118653}},"128k":{"moving":{"latePct":64.7,"worstWaitMs":4619},"all":{"latePct":87.1,"worstWaitMs":11497}},"256k":{"moving":{"latePct":14,"worstWaitMs":195},"all":{"latePct":21.6,"worstWaitMs":5523}},"1M":{"moving":{"latePct":0,"worstWaitMs":23},"all":{"latePct":1.1,"worstWaitMs":1176}}},"bytesASecond":{"moving":12788,"all":17745},"under100":33.9,"writeMs":37.79,"readMs":6.68}
+{"file":"lq_e0m3.cap","frames":3817,"rawPerFrame":104839,"total":1143822,"loadKB":333,"median":63,"p90":269,"p99":3281,"max":48749,"mean":222.8,"moving":{"median":56.3,"p90":239.4,"p99":2696.5,"mean":140.2},"lines":{"56k":{"moving":{"latePct":99.8,"worstWaitMs":38101},"all":{"latePct":100,"worstWaitMs":74454}},"128k":{"moving":{"latePct":42.9,"worstWaitMs":1519},"all":{"latePct":56.4,"worstWaitMs":11218}},"256k":{"moving":{"latePct":10.2,"worstWaitMs":183},"all":{"latePct":16,"worstWaitMs":5421}},"1M":{"moving":{"latePct":0,"worstWaitMs":22},"all":{"latePct":1.1,"worstWaitMs":1154}}},"bytesASecond":{"moving":8412,"all":13370},"under100":68.1,"writeMs":13.47,"readMs":4.51}
   particles                   390.0 KB total    107.2 B/frame after start,    8.2 median
   textures                    328.5 KB total     58.7 B/frame after start,    0.0 median
-  moving texture coords       274.5 KB total     74.1 B/frame after start,   63.9 median
   which                       140.0 KB total     20.8 B/frame after start,   14.4 median
   mesh shapes                 117.4 KB total     10.1 B/frame after start,    0.0 median
   mesh texture coords          92.0 KB total      6.9 B/frame after start,    0.0 median
   movement                     34.3 KB total      9.3 B/frame after start,    8.2 median
   mesh shading                 23.4 KB total      6.0 B/frame after start,    0.0 median
-  moving corners                5.5 KB total      1.2 B/frame after start,    0.2 median
+  moving texture coords         5.9 KB total      1.2 B/frame after start,    0.2 median
+  moving corners                5.4 KB total      1.1 B/frame after start,    0.2 median
   calls                         2.4 KB total      0.4 B/frame after start,    0.0 median
   facing the eye                1.9 KB total      0.5 B/frame after start,    0.0 median
   texture changes               0.5 KB total      0.1 B/frame after start,    0.1 median

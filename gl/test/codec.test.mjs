@@ -37,3 +37,19 @@ test('textures come back exactly', () => {
   for (let t = 0; t < 40; t++) { const list = scene(t); for (const [op, w] of list) { if (op === OP.BIND) at = w[0]; if (op === OP.TEXIMAGE) now.set(at, w.slice()); } for (const [op, w] of b.read(a.write(list))) { if (op === OP.BIND) at = w[0]; if (op === OP.TEXIMAGE) { assert.deepEqual(w, now.get(at)); seen++; } } }
   assert.ok(seen >= 7);
 });
+// A sky on a dome around the eye, seen while flying about. odd: one that bends some other way too, which must still come through right.
+function sky(t, odd) {
+  const eye = [t * 2, 90 * Math.sin(t / 30), 40], out = t ? [] : [call(OP.BIND, 9), picture(64, 64, (x, y) => x ^ y)];
+  out.push(call(OP.MATRIXMODE, 0x1700), call(OP.IDENTITY), [OP.ROTATE, Uint32Array.from(f(t * 1.1, 0, 0, 1))], [OP.TRANSLATE, Uint32Array.from(f(...eye.map(x => -x)))], call(OP.BIND, 9));
+  for (let i = 0; i < 36; i++) out.push(draw(9, 1, [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => { const p = [(i % 6 + a) * 128 - 300, ((i / 6 | 0) + b) * 128 - 400, 500], d = p.map((x, k) => (x - eye[k]) * (k === 2 ? 3 : 1)), l = Math.hypot(...d), s = t * .002 % 1; return [...p, s + d[0] / l * 2.9 + (odd ? .1 * Math.sin(p[0] + t / 7) * Math.sin(t / 11) : 0), s + d[1] / l * 2.9]; })));
+  out.push(call(OP.SWAP)); return out;
+}
+for (const odd of [false, true]) test(odd ? 'a sky that fits no dome still comes back right' : 'a sky on a dome is found out, and then costs nearly nothing', () => {
+  const a = new GL(true), b = new GL(false), sizes = []; let worst = 0;
+  for (let t = 0; t < 600; t++) {
+    const list = sky(t, odd), p = a.write(list), back = b.read(p).filter(x => x[0] === OP.DRAW); sizes.push(p.length);
+    list.filter(x => x[0] === OP.DRAW).forEach(([, w], i) => { const x = new Float32Array(w.buffer), y = new Float32Array(back[i][1].buffer), turn = [0, 1].map(k => Math.round(x[5 + k] - y[5 + k])); for (let v = 0; v < 4; v++) for (let k = 0; k < 2; k++) worst = Math.max(worst, Math.abs(x[5 + v * 5 + k] - y[5 + v * 5 + k] - turn[k])); });
+  }
+  const late = sizes.slice(-200).reduce((x, y) => x + y) / 200; console.log({ odd, late: +late.toFixed(1), worst: +worst.toFixed(4) });
+  assert.ok(worst < .006, `${worst}`); if (!odd) assert.ok(late < 12, `${late} bytes`);
+});

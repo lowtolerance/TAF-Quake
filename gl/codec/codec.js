@@ -20,14 +20,14 @@ class Coast {
     const writing = want !== undefined;
     if (writing) { const h = this.seen ??= []; h.push(tick, want); if (h.length > 400) h.splice(0, 2); }
     if (this.swing < 0 && !this.fresh) { // Flag first, so it costs next to nothing when nothing is up.
-      const s = writing ? this.#find(slack, swings) : null;
+      const s = writing ? this.#find(slack, swings, tick) : null;
       if (c.flag('swing', s)) {
         if (c.flag('newswing', s && s.i < 0)) { if (swings.length > 63) throw Error('Too many swings'); swings.push(c.num('swingrate', s?.rate) / 1e6); this.swing = swings.length - 1; } else this.swing = c.below('swingis', s?.i, swings.length);
         this.mid = this.now + c.int('swingmid', s && Math.round(s.mid) - this.now); this.p = c.int('swingp', s && Math.round(s.p)); this.q = swings[this.swing] ? c.int('swingq', s && Math.round(s.q)) : 0; this.x = this.mid + this.p; this.bad = 0; this.n = 0; return this.now;
       }
     }
     this.n = Math.min(this.n + 1, 30);
-    if (this.swing >= 0) { const w = swings[this.swing] * gap, C = Math.cos(w), S = Math.sin(w), p = this.p * C + this.q * S; this.q = this.q * C - this.p * S; this.p = p; this.x = this.mid + p; } else this.x += this.v;
+    if (this.swing >= 0) { const w = swings[this.swing] * gap, C = Math.cos(w), S = Math.sin(w), p = this.p * C + this.q * S; this.q = this.q * C - this.p * S; this.p = p; this.x = this.mid + p; } else this.x += this.v * gap;
     const miss = writing ? want - this.x : 0, r = c.int(name + (this.fresh ? 'first' : this.swing >= 0 ? 's' + Math.min(this.bad, 3) : Math.min(this.n, 6)), Math.abs(miss) <= slack && !this.fresh ? 0 : Math.round(miss / step));
     if (r) {
       this.x += r * step; if (this.swing < 0) this.v += r * step / this.n;
@@ -37,8 +37,8 @@ class Coast {
     this.fresh = false; return this.now;
   }
   /** Writing: does what was seen fit middle + p cos + q sin, at a speed already known or a new one? */
-  #find(slack, swings) {
-    const h = this.seen, n = h.length / 2; if (this.lost > 2 || n < 40 || n !== 40 && n % 50) return null;
+  #find(slack, swings, tick) {
+    const h = this.seen, n = h.length / 2; if (this.lost > 2 || n < 40 || n !== 40 && tick % 50) return null;
     const end = h[h.length - 2], fit = w => {
       const A = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], k = w ? 3 : 1, at = i => { const a = (h[i] - end) * w; return [1, Math.cos(a), Math.sin(a)]; };
       for (let i = 0; i < h.length; i += 2) { const b = at(i); for (let r = 0; r < k; r++) { for (let j = 0; j < k; j++) A[r][j] += b[r] * b[j]; A[r][3] += b[r] * h[i + 1]; } }
@@ -47,10 +47,12 @@ class Coast {
       return { worst, mid: z[0], p: z[1], q: z[2] };
     };
     for (let i = 0; i < swings.length; i++) { const f = fit(swings[i]); if (f && f.worst < slack * .6 && Math.hypot(f.p, f.q) < 4000) return { ...f, i }; }
-    if (n < 100 || n > 150 || this.lost || swings.tries > 400) return null;
+    if (n < 100 || this.lost || swings.tries > 400) return null;
     swings.tries = (swings.tries ?? 0) + 1; let best = null;
-    for (let hz = .3; hz < 9; hz += .02) { const f = fit(hz / 60); if (f && Math.hypot(f.p, f.q) < 4000 && f.worst < slack * .3 && (!best || f.worst < best.worst)) best = { ...f, i: -1, rate: Math.round(hz / 60 * 1e6) }; }
-    return best && Math.hypot(best.p, best.q) > slack * 3 ? best : null;
+    for (let hz = .3; hz < 9; hz += .02) { const f = fit(hz / 60); if (f && Math.hypot(f.p, f.q) < 4000 && (!best || f.worst < best.worst)) best = { ...f, i: -1, rate: Math.round(hz / 60 * 1e6) }; }
+    // Nearly right is not enough: it has to hold for a long time.
+    for (let d = .01; best && d > .0003; d /= 1.6) for (const hz of [best.rate * 6e-5 - d, best.rate * 6e-5 + d]) { const f = fit(hz / 60); if (f && f.worst < best.worst) best = { ...f, i: -1, rate: Math.round(hz / 60 * 1e6) }; }
+    return best && best.worst < slack * .45 && Math.hypot(best.p, best.q) > slack * 3 ? best : null;
   }
 }
 const near = (a, b, e) => Math.abs(a - b) <= e;
@@ -59,7 +61,7 @@ export class GL {
   things = []; byKey = new Map(); arrays = [[], [], [], [], []]; arrayKeys = [new Map(), new Map(), new Map(), new Map(), new Map()];
   last = []; after1 = []; after2 = new Map(); turned = []; rank = []; next = [[], [], [], [], []];
   textures = new Map(); bound = 0; tint = []; tintKeys = new Map(); tintNext = []; spend = {}; seen = new Map(); raw = new Map(); wavy = new Set(); waves = new Map(); turnBack = new Map(); tick = 0; lastPlace = [0, 0, 0];
-  coatOf = new Map(); coats = new Map(); swarms = new Map(); bent = new Set(); bends = new Map(); laws = [[1, 0]]; lawNow = 0; swings = [0];
+  seams = new Map(); domes = new Map(); still = []; coatOf = new Map(); coats = new Map(); swarms = new Map(); bent = new Set(); bends = new Map(); laws = [[1, 0]]; lawNow = 0; swings = [0];
   constructor(writing) { this.writing = writing; this.c = new Coder(writing); this.images = new Images(this.c); this.mv = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; this.stack = []; this.mode = 0x1700; }
   // Where the bytes go.
   at() { const x = this.c.x; return x.out.length * 8 - Math.log2(x.range); }
@@ -340,13 +342,16 @@ export class GL {
   #draw(e, g) {
     const { n } = e, { c } = this, A = k => n.a[k] === undefined ? null : this.arrays[k][n.a[k]], shape = A(SHAPE), col = A(COL), total = this.#count(n); let pos = A(POS), uv = A(UV), grain = GRAIN.place;
     if (n.waves) this.bill('moving texture coords', () => {
+      if (uv = this.#dome(pos, total, g?.waves)) return;
       // By corner, not by mesh: neighbors share corners, and a corner keeps its own history.
       let at = this.waves.get(this.tex), near = null; if (!at) this.waves.set(this.tex, at = new Map());
-      uv = new Int32Array(total * 2); const nth = this.#nth(e.t);
+      uv = new Int32Array(total * 2); const nth = this.#nth(e.t); let seams = this.seams.get(e.t); if (!seams) this.seams.set(e.t, seams = new Uint8Array(total));
       for (let i = 0; i < total; i++) {
         let key = ((pos[i * 3] * 73856093 ^ pos[i * 3 + 1] * 19349663 ^ pos[i * 3 + 2] * 83492791) >>> 0) * 4 + Math.min(nth, 3), h = at.get(key);
-        // The same corner may carry other coordinates on another surface. Then it is another corner.
-        for (let v = 1; h?.t === this.tick && c.flag('seam', g && h.k.some((k, j) => Math.abs(g.waves[i * 2 + j] - k.now) > 40)); v++) { if (v > 64) throw Error('Too many seams'); key = key + '/'; h = at.get(key); }
+        // The same corner may carry other coordinates on another surface. Then it is another corner, and stays one.
+        let v = 1; const before = seams[i];
+        for (; h?.t === this.tick && c.flag('seam' + (before ? v < before ? 1 : 0 : 2), g && h.k.some((k, j) => Math.abs(g.waves[i * 2 + j] - k.now) > 40)); v++) { if (v > 64) throw Error('Too many seams'); key = key + '/'; h = at.get(key); }
+        if (h?.t === this.tick || v > 1) seams[i] = v;
         if (!h || this.tick - h.t > 1 && !h.k.every(k => k.swing >= 0)) { // New, or out of sight for a while: near where it was, as far off as the corner before it turned out to be.
           const was = h?.k.map(k => k.now), k = [0, 1].map(j => { const p = was ? was[j] + (near?.[j] ?? 0) : i ? uv[i * 2 - 2 + j] : 0; return new Coast(p + 4 * c.int((was ? near ? 'back' : 'again' : 'wave') + j, g && Math.round((g.waves[i * 2 + j] - p) / 4))); });
           if (was) near = k.map((x, j) => x.now - was[j]); if (h) k.forEach((x, j) => { x.seen = h.k[j].seen; x.lost = h.k[j].lost; }); at.set(key, h = { k, t: this.tick });
@@ -385,6 +390,43 @@ export class GL {
       for (let i = 0; i < shape[p + 1]; i++, v++) { for (let k = 0; k < 3; k++) w.push(bits(pos[v * 3 + k] / grain)); if (uv) w.push(bits(uv[v * 2] / GRAIN.uv), bits(uv[v * 2 + 1] / GRAIN.uv)); if (col) for (let k = 0; k < 4; k++) w.push(bits(col[v * 4 + k] / 255 * (k < 3 ? scale : 1))); }
       this.#emit(OP.DRAW, w);
     }
+  }
+  /**
+   * Coordinates that follow from where the eye is: a picture on a dome that goes wherever the eye goes, and may drift.
+   * With d from eye to corner, squashed along one axis: uv = drift + M d / |d|. Gives nothing if this is not one.
+   */
+  #dome(pos, total, want) {
+    const { c, tex, mv: m } = this; let s = this.domes.get(tex); if (!s) this.domes.set(tex, s = { tries: 0, now: [] });
+    const eye = [0, 1, 2].map(k => -(m[k * 4] * m[12] + m[k * 4 + 1] * m[13] + m[k * 4 + 2] * m[14])), first = s.t !== this.tick;
+    if (first) {
+      const made = want && (!s.law || s.missed > 2) ? this.#findDome(s) : null; if (want) { s.now = []; s.eye = eye; s.missed = 0; } s.gap = this.tick - s.t; s.t = this.tick;
+      if (c.flag('newdome', made)) { const axis = c.below('domeaxis', made?.axis, 3), flat = c.num('domeflat', made?.flat) / 4096; s.law = { axis, flat, M: [0, 1, 2, 3, 4, 5].map(i => c.int('domesize', made?.M[i])) }; s.drift = [new Coast(0), new Coast(0)]; s.gap = 1; }
+    }
+    if (want && s.now.length < 400) for (let i = 0; i < total; i++) s.now.push([pos[i * 3] / GRAIN.place, pos[i * 3 + 1] / GRAIN.place, pos[i * 3 + 2] / GRAIN.place, want[i * 2], want[i * 2 + 1]]);
+    if (!s.law) return null;
+    const { axis, flat, M } = s.law, raw = new Float64Array(total * 2);
+    for (let i = 0; i < total; i++) { const d = [0, 1, 2].map(k => (pos[i * 3 + k] / GRAIN.place - eye[k]) * (k === axis ? flat : 1)), l = Math.hypot(...d) || 1; for (let k = 0; k < 2; k++) raw[i * 2 + k] = (M[k * 3] * d[0] + M[k * 3 + 1] * d[1] + M[k * 3 + 2] * d[2]) / l; }
+    // The picture repeats, so whole turns do not count.
+    const whole = x => Math.round(x / GRAIN.uv) * GRAIN.uv;
+    if (first) s.drift.forEach((k, j) => { let w; if (want) { w = 0; for (let i = 0; i < total; i++) w += (want[i * 2 + j] - raw[i * 2 + j]) / total; w -= whole(w - k.x - k.v * s.gap); } k.go(c, 'drift' + j, w, 4, 1, this.still, this.tick, s.gap); });
+    const o = Int32Array.from(raw, (x, i) => Math.round(x + s.drift[i % 2].x)), turn = want && [0, 1].map(k => whole(want[k] - o[k])), ok = want && o.every((x, i) => near(want[i], x + turn[i % 2], 32));
+    if (want && !ok) s.missed++;
+    return c.flag('dome', ok) ? o : null;
+  }
+  /** Writing: does the last frame's sky fit one? Tries each axis and how flat; the rest is least squares. */
+  #findDome(s) {
+    const { now, eye } = s; if (now.length < 16 || s.tries >= 12) return null; s.tries++;
+    const fit = (axis, flat) => {
+      const A = Array.from({ length: 4 }, () => new Float64Array(6)), rows = now.map(p => { const d = [0, 1, 2].map(k => (p[k] - eye[k]) * (k === axis ? flat : 1)), l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l, d[2] / l, 1, p[3], p[4]]; });
+      for (const r of rows) for (let i = 0; i < 4; i++) for (let j = 0; j < 6; j++) A[i][j] += r[i] * r[j];
+      for (let i = 0; i < 4; i++) { let b = i; for (let r = i + 1; r < 4; r++) if (Math.abs(A[r][i]) > Math.abs(A[b][i])) b = r; [A[i], A[b]] = [A[b], A[i]]; if (Math.abs(A[i][i]) < 1e-7) return null; for (let r = 0; r < 4; r++) if (r !== i) { const f = A[r][i] / A[i][i]; for (let j = i; j < 6; j++) A[r][j] -= f * A[i][j]; } }
+      const x = [4, 5].map(j => [0, 1, 2, 3].map(i => A[i][j] / A[i][i])); let worst = 0; for (const r of rows) for (let k = 0; k < 2; k++) worst = Math.max(worst, Math.abs(x[k][0] * r[0] + x[k][1] * r[1] + x[k][2] * r[2] + x[k][3] - r[4 + k]));
+      return { worst, axis, flat: Math.round(flat * 4096), M: [...x[0].slice(0, 3), ...x[1].slice(0, 3)].map(Math.round) };
+    };
+    let best = null; const go = (a, f) => { const r = fit(a, f); if (r && (!best || r.worst < best.worst)) best = r; };
+    for (let a = 0; a < 3; a++) for (let f = .25; f < 8.1; f *= 1.0905077) go(a, f);
+    for (let w = 1.05; best && w > 1.0001; w = Math.sqrt(w)) { const { axis, flat } = best; go(axis, flat / 4096 * w); go(axis, flat / 4096 / w); }
+    return best && best.worst < 12 && best.M.every(x => Math.abs(x) < 1e6) && best.M.some(x => Math.abs(x) > 64) ? best : null;
   }
   #nth(t) { const k = this.tick * 1 + ':' + t, m = (this.turns?.tick === this.tick ? this.turns : this.turns = { tick: this.tick, at: new Map() }).at, n = m.get(t) ?? 0; m.set(t, n + 1); return n; }
   /** A swarm of dots. Each keeps flying as it was; only ones that stray are mentioned. */
