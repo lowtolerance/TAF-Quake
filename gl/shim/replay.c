@@ -11,7 +11,7 @@
 #include "ops.h"
 enum { W = 640, H = 480 };
 typedef struct { FILE *f; EGLContext c; EGLSurface s; GLuint *b; unsigned cap; unsigned char px[W * H * 4]; } P;
-static EGLDisplay d;
+static EGLDisplay d; static int nomip; // -nomip: no smaller copies of textures, as SCENE2 has none
 static void die(const char *m) { fprintf(stderr, "replay: %s\n", m); exit(1); }
 static void begin(P *p, const char *file) {
   static EGLConfig cfg; EGLint n, a[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_NONE}, s[] = {EGL_WIDTH, W, EGL_HEIGHT, H, EGL_NONE};
@@ -32,7 +32,7 @@ static int frame(P *p) { // 0 at the end
       case O_DRAW: { unsigned fl = a[0] >> 8, k = 2; glBegin(a[0] & 255); for (unsigned i = 0; i < a[1]; i++) { GLfloat *v = (GLfloat *)a + k; k += 3; if (fl & 1) glTexCoord2fv((GLfloat *)a + k), k += 2; if (fl & 2) glColor4fv((GLfloat *)a + k), k += 4; glVertex3fv(v); } glEnd(); break; }
       case O_TEXIMAGE: glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexImage2D(GL_TEXTURE_2D, a[0], a[1], a[2], a[3], 0, a[4], GL_UNSIGNED_BYTE, a[5] ? a + 6 : 0); break;
       case O_TEXSUB: glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexSubImage2D(GL_TEXTURE_2D, a[0], a[1], a[2], a[3], a[4], a[5], GL_UNSIGNED_BYTE, a + 6); break;
-      case O_BIND: glBindTexture(GL_TEXTURE_2D, a[0]); break; case O_TEXPARAM: glTexParameterf(a[0], a[1], f(2)); break; case O_TEXENV: glTexEnvf(a[0], a[1], f(2)); break;
+      case O_BIND: glBindTexture(GL_TEXTURE_2D, a[0]); break; case O_TEXPARAM: if (nomip && a[1] == GL_TEXTURE_MIN_FILTER) break; glTexParameterf(a[0], a[1], f(2)); if (nomip && a[1] == GL_TEXTURE_MAG_FILTER) glTexParameterf(a[0], GL_TEXTURE_MIN_FILTER, f(2)); break; case O_TEXENV: glTexEnvf(a[0], a[1], f(2)); break;
       case O_ENABLE: glEnable(a[0]); break; case O_DISABLE: glDisable(a[0]); break; case O_BLEND: glBlendFunc(a[0], a[1]); break; case O_ALPHA: glAlphaFunc(a[0], f(1)); break;
       case O_DEPTHFUNC: glDepthFunc(a[0]); break; case O_DEPTHMASK: glDepthMask(a[0]); break; case O_DEPTHRANGE: glDepthRange(f(0), f(1)); break; case O_CULL: glCullFace(a[0]); break;
       case O_SHADE: glShadeModel(a[0]); break; case O_POLYMODE: glPolygonMode(a[0], a[1]); break; case O_HINT: glHint(a[0], a[1]); break; case O_VIEWPORT: glViewport(a[0], a[1], a[2], a[3]); break;
@@ -47,7 +47,7 @@ static int frame(P *p) { // 0 at the end
 static void dump(const char *dir, const char *tag, int n, unsigned char *px) { char s[512]; snprintf(s, 512, "%s/%s%05d.ppm", dir, tag, n); FILE *o = fopen(s, "wb"); if (!o) die(s); fprintf(o, "P6 %d %d 255\n", W, H); for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) fwrite(px + (y * W + x) * 4, 1, 3, o); fclose(o); }
 int main(int c, char **v) {
   static P p[2]; int k = 0, every = 1, n = 0, seen = 0, from = 0; const char *dir = 0;
-  for (int i = 1; i < c; i++) if (!strcmp(v[i], "-every")) every = atoi(v[++i]); else if (!strcmp(v[i], "-from")) from = atoi(v[++i]); else if (!strcmp(v[i], "-dump")) dir = v[++i]; else if (k < 2) begin(&p[k++], v[i]);
+  for (int i = 1; i < c; i++) if (!strcmp(v[i], "-every")) every = atoi(v[++i]); else if (!strcmp(v[i], "-from")) from = atoi(v[++i]); else if (!strcmp(v[i], "-nomip")) nomip = 1; else if (!strcmp(v[i], "-dump")) dir = v[++i]; else if (k < 2) begin(&p[k++], v[i]);
   double sum = 0, off = 0, worst = 0; int wf = 0, same = 0; double far = 0;
   for (; frame(&p[0]); n++) {
     if (k > 1 && !frame(&p[1])) die("the second log is shorter");

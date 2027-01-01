@@ -72,6 +72,10 @@ Needs Linux on x86-64, `gcc-multilib`, EGL and OpenGL headers, GLU headers, Node
     build/replay run1.cap run1.out -every 20 -dump shots
     node --test test/codec.test.mjs       # needs none of the above
 
+## As SCENE2
+
+[`scene/`](scene/README.md) sends the same captures as SCENE2 packets, which Relay can already draw.
+
 ## License
 
 GPL-2.0-or-later. It uses `../rbi/coder.js`, and `quake/host.c` is linked with id's source. No id source or game data is included.
