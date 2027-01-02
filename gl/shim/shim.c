@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A stand-in libGL. It draws nothing and asks nobody: it writes down what the program asked for, and answers questions itself.
 // Log: 32-bit words, native order. Each record: op | words<<8, then that many words. Images: word counts cover padded bytes.
-// GLCAP=file names the log. Begin..End becomes one record with every vertex's own attributes filled in.
+// GLCAP=file names the log, and - is standard output. Begin..End becomes one record with every vertex's own attributes filled in.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <unistd.h>
 #include "ops.h"
 typedef unsigned int u32; typedef unsigned char u8;
 #define API __attribute__((visibility("default")))
 static FILE *f; static u32 queries, stalls, frames; static double wire; // wire: what GLX would have sent
 static void fin(void) { if (f) { fclose(f); f = 0; fprintf(stderr, "glcap: %u frames, %u questions a real server would have been asked, %.0f bytes as GLX\n", frames, queries, wire); } }
 static void put(u32 op, const void *p, u32 n) {
-  if (!f) { const char *s = getenv("GLCAP"); f = fopen(s ? s : "gl.cap", "wb"); if (!f) { perror("GLCAP"); exit(1); } setvbuf(f, 0, _IOFBF, 1 << 20); atexit(fin); }
+  if (!f) { const char *s = getenv("GLCAP"); f = s && !strcmp(s, "-") ? fdopen(dup(1), "wb") : fopen(s ? s : "gl.cap", "wb"); if (!f) { perror("GLCAP"); exit(1); } setvbuf(f, 0, _IOFBF, 1 << 20); atexit(fin); }
   u32 h = op | n << 8; fwrite(&h, 4, 1, f); if (n) fwrite(p, 4, n, f);
 }
 static int inside; static float cur[6] = {0, 0, 1, 1, 1, 1}; // u v r g b a
@@ -101,4 +102,6 @@ API u32 glGetError(void) { queries++; return 0; }
 API const u8 *glGetString(u32 n) { queries++; return (const u8 *)(n == 0x1f00 ? "RBI" : n == 0x1f01 ? "glcap" : n == 0x1f02 ? "1.1" : ""); }
 API void glGetFloatv(u32 n, float *o) { queries++; top(); int k = n == 0xba6 ? 0 : n == 0xba7 ? 1 : n == 0xba8 ? 2 : -1; if (k < 0) { fprintf(stderr, "glcap: asked %x\n", n); exit(1); } memcpy(o, st[k][sp[k]].m, 64); }
 API void glReadPixels(int x, int y, int w, int h, u32 fmt, u32 type, void *p) { (void)x; (void)y; queries++; stalls++; fprintf(stderr, "glcap: glReadPixels needs a picture, and there is none\n"); memset(p, 0, w * h * bytes(fmt, type)); }
-API void glXSwapBuffers(void *d, unsigned long w) { (void)d; (void)w; put(O_SWAP, 0, 0); frames++; }
+API void glXSwapBuffers(void *d, unsigned long w) { (void)d; (void)w; put(O_SWAP, 0, 0); frames++; if (getenv("GLCAP_LIVE")) fflush(f); }
+// For a host that plays live: anything else that belongs to this picture.
+API void glcapNote(u32 op, const void *p, u32 words) { put(op, p, words); if (op == O_DONE) fflush(f); }

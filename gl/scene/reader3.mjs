@@ -16,6 +16,8 @@ export class Reader3 extends Reader {
   constructor({ swarm, bursts = true, ...rest } = {}) { super(rest); Object.assign(this, { S: swarm, bursts, ranged: true, laws3: [{ g: [0, 0, 0], p: [0, 0, 0], uses: 0 }], turns: new Map(), chains: new Map(), glass: [], kinds: new Map(), crowds: [], seeds: 1, shapes3: new Map(), eyes3: new Map(), styles3: new Map(), hosts: [] }); }
   frame(list) { this.news = new Map(this.hosts.map(h => [h, { mesh: h.mesh, births: [], fixes: [] }])); for (const h of this.hosts) h.swarm.step(); return super.frame(list); }
 
+  // Pictures now stand for a different length of time, so everything learned about motion is wrong.
+  retime() { this.laws3.length = 1; this.turns.clear(); this.chains.clear(); this.kinds.clear(); this.odd = []; for (const c of this.crowds) c.spoiled = true; for (const d of this.dots) if (d.n >= WAIT) { d.way = 0; d.n = WAIT - 1; d.steps = d.steps.slice(-1); d.whole = false; } }
   // ---- Watching how dots move.
   // The law whose next step fits best, or -1.
   fitting(d) { const [a, b] = d.steps; let best = -1, off = 6e-4; this.laws3.forEach((l, i) => { let e = 0; for (let c = 0; c < 3; c++) e = Math.max(e, Math.abs(a[c] * (1 + l.g[c]) + l.p[c] - b[c])); if (e < off) { off = e; best = i; } }); return best; }
@@ -99,7 +101,7 @@ export class Reader3 extends Reader {
   leave(o) {
     const c = o.crowd; o.past.push([o.color, o.since + 1]); c.all.push(o); if (--c.left) return; this.crowds.splice(this.crowds.indexOf(c), 1);
     if (c.host && this.news.has(c.host)) for (const i of c.slots) if (c.host.owner[i] === c && c.host.swarm.live[i]) { const f = { slot: i, what: 8 }; this.news.get(c.host).fixes.push(f); this.S.mend(c.host.swarm, f); }
-    const D = c.all.filter(d => d.first && d.way >= 0); if (D.length < c.n * 0.9) return; const pace = span(D.map(d => d.first)), place = span(D.map(d => d.born));
+    const D = c.all.filter(d => d.first && d.way >= 0); if (c.spoiled || D.length < c.n * 0.9) return; const pace = span(D.map(d => d.first)), place = span(D.map(d => d.born));
     if (c.known) { if (!alike(c.known.pace.wide, pace.wide, 0.2) || [0, 1, 2].some(k => Math.abs(c.known.pace.mid[k] - pace.mid[k]) > 0.15 * (pace.wide[k] + 0.2))) c.known.odd = true; return; }
     for (let k = 0; k < 3; k++) { if (!even(D.map(d => d.born[k]), place, k) || !even(D.map(d => d.first[k]), pace, k)) return; if (Math.abs(tied(D.map(d => d.born[k]), D.map(d => d.first[k]))) > 0.15) return; }
     // Each way of moving and changing color that was seen, about as often as it was seen.

@@ -28,7 +28,35 @@ void VID_Init(unsigned char *pal) {
   VID_SetPalette(pal);
 }
 void IN_Init(void) {} void IN_Shutdown(void) {} void IN_Commands(void) {} 
-qboolean SNDDMA_Init(void) { return false; } int SNDDMA_GetDMAPos(void) { return 0; } void SNDDMA_Shutdown(void) {} void SNDDMA_Submit(void) {}
+// Live play. The other side says when to take a step and what was pressed, and gets each picture with the sound up to it.
+// Words on the way in: 1 step, microseconds | 2 key, down | 3 across, down (pointer, 1/16 pixels) | 4 length, then a command.
+static int live, mouse[2]; static unsigned heard; extern int paintedtime; void glcapNote(unsigned, const void *, unsigned);
+qboolean SNDDMA_Init(void) {
+  static short ring[32768]; if (!live) return false;
+  memset((void *)&sn, 0, sizeof sn); shm = &sn; sn.splitbuffer = 0; sn.samplebits = 16; sn.speed = 22050; sn.channels = 2; sn.samples = 32768; sn.soundalive = sn.gamealive = true; sn.submission_chunk = 1; sn.buffer = (void *)ring; return true;
+}
+int SNDDMA_GetDMAPos(void) { return shm ? shm->samplepos = (unsigned)((now - 1) * 22050) * 2 & 32767 : 0; }
+void SNDDMA_Shutdown(void) {} void SNDDMA_Submit(void) {}
+static void speak(void) {
+  static int from; static unsigned o[8193]; int n, i; if (!live || !shm) return; if (from > paintedtime || paintedtime - from > 8192) from = paintedtime - 1; n = paintedtime - from; if (n < 1) return;
+  for (i = 0; i < n; i++) o[1 + i] = ((unsigned *)shm->buffer)[(from + i) & 16383]; from = paintedtime; o[0] = 22050; glcapNote(64, o, n + 1);
+}
+static int next(int *a, int n) { return fread(a, 4, n, stdin) == n; }
+static double listen(void) { // until the next step, whose length this is, or 0 at the end
+  int k, a[2]; static char text[1024];
+  while (next(&k, 1)) {
+    if (k == 1) { if (!next(a, 1)) break; return a[0] / 1e6; }
+    else if (k == 2) { if (!next(a, 2)) break; if (a[0] > 0 && a[0] < 256) Key_Event(a[0], a[1]); { unsigned b = a[0] == K_LEFTARROW ? 1 << 16 : a[0] == K_RIGHTARROW ? 1 << 17 : a[0] == 's' ? 0x800 : 0; if (a[1]) heard |= b; else heard &= ~b; } }
+    else if (k == 3) { if (!next(a, 2)) break; mouse[0] += a[0]; mouse[1] += a[1]; }
+    else if (k == 4) { if (!next(a, 1) || a[0] < 0 || a[0] > 1000 || fread(text, 1, a[0], stdin) != a[0]) break; text[a[0]] = 0; Cbuf_AddText(text); }
+    else break;
+  }
+  return 0;
+}
+static void look(usercmd_t *c) {
+  float x = mouse[0] / 16. * sensitivity.value, y = mouse[1] / 16. * sensitivity.value; mouse[0] = mouse[1] = 0; if (key_dest != key_game || cl.paused || cl.intermission || cls.demoplayback) return;
+  cl.viewangles[YAW] -= m_yaw.value * x; if (y) { V_StopPitchDrift(); cl.viewangles[PITCH] += m_pitch.value * y; if (cl.viewangles[PITCH] > 80) cl.viewangles[PITCH] = 80; if (cl.viewangles[PITCH] < -70) cl.viewangles[PITCH] = -70; }
+}
 static FILE *h[32]; static int slot(FILE *f) { int i; for (i = 1; i < 32; i++) if (!h[i]) { h[i] = f; return i; } Sys_Error("files"); return 0; }
 int Sys_FileOpenRead(char *p, int *o) { FILE *f = fopen(p, "rb"); int n; if (!f) { *o = -1; return -1; } fseek(f, 0, 2); n = ftell(f); rewind(f); *o = slot(f); return n; }
 int Sys_FileOpenWrite(char *p) { FILE *f = fopen(p, "wb"); return f ? slot(f) : -1; }
@@ -66,12 +94,13 @@ static void bot(usercmd_t *c) {
   if (hold) hold--; in_attack.state = hold > 0 ? 1 : 0; in_jump.state = dice() < .01 || (fabs(e->v.velocity[0]) + fabs(e->v.velocity[1]) < 20 && ticks % 30 == 0) ? 3 : 0;
   if (ticks % 400 == 200) in_impulse = 2 + dice() * 7;
 }
-static int play; void IN_Move(usercmd_t *c) { if (play && sv.active && cl.viewentity == 1 && !cl.intermission) bot(c); }
+static int play; void IN_Move(usercmd_t *c) { if (live) look(c); if (play && sv.active && cl.viewentity == 1 && !cl.intermission) bot(c); }
 int main(int c, char **v) {
   static quakeparms_t p; int i, most = 1 << 30, seen = 0; p.memsize = 64 << 20; p.membase = malloc(p.memsize); p.basedir = ".";
-  COM_InitArgv(c, v); p.argc = com_argc; p.argv = com_argv; if ((i = COM_CheckParm("-frames"))) most = atoi(com_argv[i + 1]);
+  COM_InitArgv(c, v); live = COM_CheckParm("-live"); p.argc = com_argc; p.argv = com_argv; if ((i = COM_CheckParm("-frames"))) most = atoi(com_argv[i + 1]);
   now = 1; srand(1); Host_Init(&p);
   if ((play = COM_CheckParm("-play"))) { Cbuf_AddText(va("stopdemo;skill 1;record %s %s\n", com_argv[play + 2], com_argv[play + 1])); if ((i = COM_CheckParm("-seed"))) seed = atoi(com_argv[i + 1]); }
+  if (live) { double d; while ((d = listen()) > 0) { now += d; glcapNote(65, &heard, 1); Host_Frame(d); speak(); glcapNote(66, 0, 0); } Host_Shutdown(); return 0; }
   for (i = 0; i < most; i++) { now += 1 / 60.; Host_Frame(1 / 60.); if (cls.demoplayback) seen = 1; else if (seen && !play) break; }
   if (play) { Cmd_ExecuteString("stop", src_command); }
   Host_Shutdown(); return 0;

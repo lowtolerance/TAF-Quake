@@ -26,7 +26,7 @@ Same runs and the same way of counting as below. Relay's renderer accepted all 7
 
 **What it costs to watch, apart from bursts:** a dot first shows two frames late, and about half need one correction. The first explosion costs more than later ones.
 
-Still missing: water and flooded walls stand still, and flickering light still goes as small pictures. **Drawing lq_e0m1 took 19 ms on two cores, so it does not reach 60 a second here.** It has not been played live, run in a complete Relay, or tried on a real Windows computer.
+Still missing: water and flooded walls stand still, and flickering light still goes as small pictures. **Drawing lq_e0m1 took 19 ms on two cores.** Relay has since got a shorter way for plain surfaces, about a fifth faster with the same pixels.
 
     export SCENE3_ROOT=/path/to/TAF-Retro/experiments/gamecube-scene
     node scene/check3.mjs run1.cap packets.bin
@@ -34,6 +34,28 @@ Still missing: water and flooded walls stand still, and flickering light still g
     build/draw3 packets.bin 60 shots [folder for pictures]
 
 Both need the `experimental/scene3-swarms` branch. `reader3.mjs` is MIT.
+
+## Play it live
+
+    sh gl/play.sh            # or: sh gl/play.sh lq_e0m1, or: sh gl/play.sh start /folder/with/your/id1
+
+On 64-bit Linux, this fetches and builds what it needs, then waits for one caller on 127.0.0.1, port 4767. The packages to install first are at the top of the script. Saves and settings stay in `gl/play/home`. In Relay, built from its `experimental/scene3-swarms` branch, choose **Raw TCP**, **127.0.0.1**, port **4767** and **TAF Auto**. From another computer, tunnel first: `ssh -L 4767:127.0.0.1:4767 you@host`. Do not open the port to the internet.
+
+W A S D and the mouse, or the arrows and Ctrl. Space jumps, the wheel and the numbers change weapons, Escape opens the menu. Running is always on. Resting the pointer at the side of the window keeps turning. Holding Shift stops mouse look, because Relay then keeps the pointer for itself.
+
+The game waits when the line or the screen falls behind. It does not skip, because swarms take a step for every picture. A computer that cannot draw 60 a second gets 30 after a few seconds, and the game keeps its speed. `FPS=60` or `FPS=30` settles that, `SOUND=0` leaves sound out, `SENSITIVITY` is 4, and `RECORD=file` keeps the packets for `draw3`.
+
+Measured with Relay's receiver and renderer, without its window. Game, host and client shared two cores. KB include framing and sound.
+
+| | Pictures a second | Key to finished picture, median and 95% |
+| --- | ---: | ---: |
+| start, same computer | 60 | 33 and 92 ms |
+| lq_e0m1, 4 Mbit and 40 ms there and back | 31 | 95 and 99 to 190 ms |
+| lq_e0m1, 1 Mbit and 40 ms there and back | 29 | 94 and 145 ms |
+
+At 1 Mbit, loading the level held the picture for about two seconds. Key times leave out keyboard, monitor and window. Two sessions of 88 seconds of constant running and shooting, 7,800 pictures, had no faults, at 21 and 25 KB a second. One earlier session on the 4 Mbit line lost its place once and started again by itself. The cause was not caught. Relay gave up on a picture after 200 ms, and now tries twice more.
+
+The complete Windows Relay was also built and played, under Wine on Linux: walking, mouse, shooting and menu. **No real Windows computer has been tried.** Relay fits the picture to its window, so a wide window stretches it.
 
 # SCENE2
 
